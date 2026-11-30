@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from profile_matching import profile_matching
+
 
 RANDOM_INDEX = {
     1: 0.0,
@@ -74,14 +76,24 @@ def rank_cameras(
     if any(not math.isfinite(weight) or weight < 0 for weight in weights):
         raise ValueError("Criterion weights must be finite and non-negative.")
     if cameras and not criteria:
-        return [{"camera": camera, "topsis": 0.5, "saw": 0.5} for camera in cameras]
+        return [{
+            "camera": camera,
+            "topsis": 0.5,
+            "saw": 0.5,
+            "normalized": {},
+            "weighted": {},
+            "saw_normalized": {},
+            "saw_contributions": {},
+            "positive_distance": 0.0,
+            "negative_distance": 0.0,
+        } for camera in cameras]
     if not cameras:
         return []
 
     values_by_criterion: list[list[float]] = []
     for criterion in criteria:
         criterion_id = criterion.get("id")
-        if criterion.get("direction") not in {"min", "max"}:
+        if not isinstance(criterion.get("direction"), str) or criterion["direction"] not in {"min", "max"}:
             raise ValueError("Each criterion direction must be 'min' or 'max'.")
         values = []
         for camera in cameras:
@@ -133,13 +145,152 @@ def rank_cameras(
         ))
         denominator = positive_distance + negative_distance
         topsis = negative_distance / denominator if denominator else 0.5
-        saw = sum(utilities[column][row] * weights[column] for column in range(len(criteria)))
-        results.append({"camera": camera, "topsis": topsis, "saw": saw})
+        saw_normalized = {
+            criterion["id"]: utilities[column][row]
+            for column, criterion in enumerate(criteria)
+        }
+        saw_contributions = {
+            criterion["id"]: utilities[column][row] * weights[column]
+            for column, criterion in enumerate(criteria)
+        }
+        saw = sum(saw_contributions.values())
+        results.append({
+            "camera": camera,
+            "topsis": topsis,
+            "saw": saw,
+            "normalized": {
+                criterion["id"]: normalized[column][row]
+                for column, criterion in enumerate(criteria)
+            },
+            "weighted": {
+                criterion["id"]: weighted[column][row]
+                for column, criterion in enumerate(criteria)
+            },
+            "saw_normalized": saw_normalized,
+            "saw_contributions": saw_contributions,
+            "positive_distance": positive_distance,
+            "negative_distance": negative_distance,
+        })
     return sorted(results, key=lambda result: result["topsis"], reverse=True)
 
 
+def build_calculation_details(
+    criteria: list[dict[str, Any]],
+    ratings: list[float],
+    weights: list[float],
+    pairwise: list[list[float]],
+    expert: dict[str, Any],
+    rankings: list[dict[str, Any]],
+    profile_result: dict[str, Any],
+) -> dict[str, Any]:
+    """Package the intermediate matrices used by AHP, TOPSIS, SAW, and PM."""
+    criterion_ids = [criterion["id"] for criterion in criteria]
+
+    def rows_for(key: str) -> list[dict[str, Any]]:
+        return [{
+            "camera_id": result["camera"]["id"],
+            "camera_name": result["camera"].get("name", result["camera"]["id"]),
+            "values": result[key],
+        } for result in rankings]
+
+    def pairwise_from(values: list[float]) -> list[list[float]]:
+        return [[first / second for second in values] for first in values]
+
+    size = len(criteria)
+    random_index = RANDOM_INDEX.get(size, 1.49)
+    consistency_index = (
+        (expert["lambda_max"] - size) / (size - 1) if size > 1 else 0.0
+    )
+    weighted_rows = rows_for("weighted")
+    positive_ideal = []
+    negative_ideal = []
+    for criterion in criteria:
+        values = [row["values"].get(criterion["id"]) for row in weighted_rows]
+        if not values or any(value is None for value in values):
+            positive_ideal.append(None)
+            negative_ideal.append(None)
+        elif criterion["direction"] == "min":
+            positive_ideal.append(min(values))
+            negative_ideal.append(max(values))
+        else:
+            positive_ideal.append(max(values))
+            negative_ideal.append(min(values))
+
+    profile_rows = profile_result["rankings"]
+    return {
+        "criteria": [{
+            "id": criterion["id"],
+            "name": criterion.get("name", criterion["id"]),
+            "unit": criterion.get("unit", ""),
+            "direction": criterion["direction"],
+        } for criterion in criteria],
+        "ahp": {
+            "ratings": ratings,
+            "weights": weights,
+            "derived_pairwise": pairwise_from(ratings),
+            "manual_pairwise": pairwise,
+            "manual_weights": expert["weights"],
+            "lambda_max": expert["lambda_max"],
+            "consistency_index": max(0.0, consistency_index),
+            "random_index": random_index,
+            "consistency_ratio": expert["consistency_ratio"],
+        },
+        "topsis": {
+            "normalized": rows_for("normalized"),
+            "weighted": weighted_rows,
+            "positive_ideal": positive_ideal,
+            "negative_ideal": negative_ideal,
+            "distances": [{
+                "camera_id": result["camera"]["id"],
+                "camera_name": result["camera"].get("name", result["camera"]["id"]),
+                "positive": result["positive_distance"],
+                "negative": result["negative_distance"],
+                "score": result["topsis"],
+            } for result in rankings],
+        },
+        "saw": {
+            "normalized": rows_for("saw_normalized"),
+            "contributions": rows_for("saw_contributions"),
+            "scores": [{
+                "camera_id": result["camera"]["id"],
+                "camera_name": result["camera"].get("name", result["camera"]["id"]),
+                "score": result["saw"],
+            } for result in rankings],
+        },
+        "profile_matching": {
+            "targets": profile_result["targets"],
+            "core_share": profile_result["core_share"],
+            "core_criterion_ids": profile_result["core_criterion_ids"],
+            "secondary_criterion_ids": profile_result["secondary_criterion_ids"],
+            "normalized": [{
+                "camera_id": row["camera"]["id"],
+                "camera_name": row["camera"].get("name", row["camera"]["id"]),
+                "values": row["normalized"],
+            } for row in profile_rows],
+            "gaps": [{
+                "camera_id": row["camera"]["id"],
+                "camera_name": row["camera"].get("name", row["camera"]["id"]),
+                "values": row["gaps"],
+            } for row in profile_rows],
+            "fit_scores": [{
+                "camera_id": row["camera"]["id"],
+                "camera_name": row["camera"].get("name", row["camera"]["id"]),
+                "values": row["fit_scores"],
+            } for row in profile_rows],
+            "contributions": [{
+                "camera_id": row["camera"]["id"],
+                "camera_name": row["camera"].get("name", row["camera"]["id"]),
+                "values": row["contributions"],
+                "score": row["score"],
+                "core_score": row["core_score"],
+                "secondary_score": row["secondary_score"],
+            } for row in profile_rows],
+        },
+    }
+
+
 def calculate(payload: dict[str, Any]) -> dict[str, Any]:
-    """Calculate customer weights, expert consistency, and both rankings."""
+    """Calculate individual AHP, TOPSIS, SAW, and Profile Matching results."""
     cameras = payload.get("cameras")
     criteria = payload.get("criteria")
     pairwise = payload.get("pairwise")
@@ -161,9 +312,14 @@ def calculate(payload: dict[str, Any]) -> dict[str, Any]:
     weights = weights_from_ratings(ratings)
     expert = pairwise_weights(pairwise)
     rankings = rank_cameras(cameras, criteria, weights)
+    core_share = float(payload.get("core_share", 0.6))
+    profile_result = profile_matching(cameras, criteria, ratings, weights, core_share)
+    details = build_calculation_details(criteria, ratings, weights, pairwise, expert, rankings, profile_result)
     return {
         "weights": weights,
         "consistency_ratio": expert["consistency_ratio"],
         "pairwise_weights": expert["weights"],
         "rankings": rankings,
+        "profile_rankings": profile_result["rankings"],
+        "details": details,
     }

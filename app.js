@@ -45,9 +45,13 @@
   let resultsData = null;
   let isCalculating = false;
   let requestSequence = 0;
-  let selectedMethod = "ahp";
+  let selectedMethod = "topsis";
   let toastTimer;
   let cameraEntryMode = "library";
+  const coreShareStorageKey = "focus-profile-core-share-v1";
+  const savedIndividualCoreShare = localStorage.getItem(coreShareStorageKey);
+  let individualCoreShare = savedIndividualCoreShare === null ? 0.6 : Number(savedIndividualCoreShare);
+  if (!Number.isFinite(individualCoreShare) || individualCoreShare < 0 || individualCoreShare > 1) individualCoreShare = 0.6;
 
   function initialState() {
     const criteria = clone(criteriaDefaults);
@@ -220,7 +224,12 @@
     fetch("/api/calculate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cameras: state.cameras, criteria: state.criteria, pairwise: state.pairwise })
+      body: JSON.stringify({
+        cameras: state.cameras,
+        criteria: state.criteria,
+        pairwise: state.pairwise,
+        core_share: individualCoreShare
+      })
     }).then(async response => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "HTTP " + response.status);
@@ -283,45 +292,75 @@
     return parts.join(" &nbsp;·&nbsp; ");
   }
   function renderResults() {
-    const all = resultsData ? resultsData.rankings : [];
-    const method = selectedMethod === "ahp" ? "saw" : "topsis";
-    const results = [...all].sort((a, b) => b[method] - a[method]);
+    const profileById = new Map((resultsData && resultsData.profile_rankings || []).map(result => [result.camera.id, result]));
+    const all = resultsData ? resultsData.rankings.map(result => {
+      const profile = profileById.get(result.camera.id);
+      return { ...result, profile_score: profile ? profile.score : 0, profile_detail: profile };
+    }) : [];
+    const methodScore = result => selectedMethod === "profile" ? result.profile_score : result[selectedMethod];
+    const barScore = result => selectedMethod === "profile"
+      ? Math.max(0, Math.min(1, (result.profile_score - 1) / 4))
+      : result[selectedMethod];
+    const displayScore = result => selectedMethod === "profile"
+      ? Number(result.profile_score).toFixed(2)
+      : String(Math.round(result[selectedMethod] * 100));
+    const results = [...all].sort((a, b) => methodScore(b) - methodScore(a));
     $("#results-count").textContent = countLabel(state.cameras.length, "analyzedCamera", "analyzedCameras");
-    $("#method-ahp").classList.toggle("active", selectedMethod === "ahp");
-    $("#method-ahp").setAttribute("aria-pressed", String(selectedMethod === "ahp"));
-    $("#method-topsis").classList.toggle("active", selectedMethod === "topsis");
-    $("#method-topsis").setAttribute("aria-pressed", String(selectedMethod === "topsis"));
+    [["saw", "#method-saw"], ["topsis", "#method-topsis"], ["profile", "#method-profile"]].forEach(([method, selector]) => {
+      $(selector).classList.toggle("active", selectedMethod === method);
+      $(selector).setAttribute("aria-pressed", String(selectedMethod === method));
+    });
     if (isCalculating) {
       $("#top-pick").innerHTML = `<div class="empty-state">${escapeHtml(t("calculating"))}</div>`;
       $("#ranking-list").innerHTML = "";
+      $("#method-winner-comparison").innerHTML = "";
       return;
     }
     if (!resultsData) {
       $("#top-pick").innerHTML = `<div class="empty-state">${escapeHtml(t("serverError"))}</div>`;
       $("#ranking-list").innerHTML = "";
+      $("#method-winner-comparison").innerHTML = "";
+      $("#individual-math-details").innerHTML = "";
+      $("#assistant-individual-content").innerHTML = `<p>${escapeHtml(t("assistantNoResults"))}</p>`;
       return;
     }
     if (!results.length) {
       $("#top-pick").innerHTML = `<div class="empty-state">${escapeHtml(t("noCamerasResults"))}</div>`;
       $("#ranking-list").innerHTML = "";
+      $("#method-winner-comparison").innerHTML = "";
       return;
     }
     const winner = results[0];
-    const score = Math.round(winner[method] * 100);
+    const profileSelected = selectedMethod === "profile";
+    const score = profileSelected
+      ? Math.max(0, Math.min(100, winner.profile_score * 20))
+      : Math.round(winner[selectedMethod] * 100);
     const tags = winner.camera.tags.length ? cameraTags(winner.camera) : [winner.camera.brand];
-    const currentMethodLabel = selectedMethod === "ahp" ? t("methodAhpButton") : t("methodTopsisButton");
+    const currentMethodLabel = t(selectedMethod === "profile" ? "methodProfile" : selectedMethod === "saw" ? "methodAhpButton" : "methodTopsisButton");
     $("#top-pick").innerHTML = `<article class="top-pick">
       <div class="camera-art"><img class="featured-camera-image" src="assets/camera-detail.jpg" alt="" loading="lazy"><span class="pick-number">FOCUS / 01</span><span class="camera-image-credit" data-i18n="cameraImageLabel">${escapeHtml(t("cameraImageLabel"))}</span></div>
       <div class="pick-detail"><span class="pick-badge"><span>✦</span> ${escapeHtml(t("bestPick"))}</span><h3>${escapeHtml(winner.camera.name)}</h3><p>${escapeHtml(cameraDescription(winner.camera))}</p><div class="pick-tags">${tags.slice(0, 3).map(tag => `<span>${escapeHtml(tag)}</span>`).join("")}</div></div>
-      <div class="pick-score"><div class="score-ring" style="--score-angle:${score * 3.6}deg"><strong>${score}</strong><small>/100</small></div><span class="score-caption">${escapeHtml(t("scoreMatch"))}<br>${escapeHtml(currentMethodLabel)}</span></div>
+      <div class="pick-score"><div class="score-ring" style="--score-angle:${score * 3.6}deg"><strong>${profileSelected ? escapeHtml(winner.profile_score.toFixed(1)) : score}</strong><small>${profileSelected ? "/5" : "/100"}</small></div><span class="score-caption">${escapeHtml(t("scoreMatch"))}<br>${escapeHtml(currentMethodLabel)}</span></div>
     </article>`;
+    const methods = ["topsis", "saw", "profile"];
+    const methodWinners = methods.map(method => {
+      const result = [...all].sort((a, b) => (method === "profile" ? b.profile_score - a.profile_score : b[method] - a[method]))[0];
+      return { method, result };
+    });
+    const differentWinners = new Set(methodWinners.map(item => item.result.camera.id)).size > 1;
+    $("#method-winner-comparison").innerHTML = `<div class="method-winner-heading"><strong>${escapeHtml(t("methodWinnersTitle"))}</strong><span>${escapeHtml(t(differentWinners ? "methodWinnersDiffer" : "methodWinnersAgree"))}</span></div><div class="method-winner-grid">${methodWinners.map(({ method, result }) => `<article class="method-winner-tile${result.camera.id === winner.camera.id ? " selected" : ""}"><span>${escapeHtml(t(method === "profile" ? "methodProfile" : method === "saw" ? "methodAhpButton" : "methodTopsisButton"))}</span><strong>${escapeHtml(result.camera.name)}</strong><small>${method === "profile" ? result.profile_score.toFixed(2) + "/5" : Math.round(result[method] * 100) + "/100"}</small></article>`).join("")}</div>`;
     $("#ranking-list").innerHTML = results.map((result, index) => {
       const tags = result.camera.tags.length ? cameraTags(result.camera) : [result.camera.brand];
+      const bars = [
+        ["AHP + SAW", result.saw, "saw"],
+        ["TOPSIS", result.topsis, "topsis"],
+        ["PROFILE", Math.max(0, Math.min(1, (result.profile_score - 1) / 4)), "profile"]
+      ];
       return `<article class="ranking-row" tabindex="0" role="button" aria-expanded="false" aria-label="${escapeHtml(result.camera.name)}">
         <span class="rank-number">${String(index + 1).padStart(2, "0")}</span>
         <span class="rank-name"><strong>${escapeHtml(result.camera.name)}</strong><small>${escapeHtml(result.camera.brand)}</small></span>
-        <span class="rank-bars"><span class="rank-bar-line"><span class="rank-bar-label">AHP</span><span class="rank-bar-track"><span class="rank-bar-fill" style="display:block;width:${Math.round(result.saw * 100)}%"></span></span></span><span class="rank-bar-line"><span class="rank-bar-label">TOPSIS</span><span class="rank-bar-track"><span class="rank-bar-fill saw" style="display:block;width:${Math.round(result.topsis * 100)}%"></span></span></span></span>
-        <span class="rank-score">${Math.round(result[method] * 100)}<small>${escapeHtml(t("selectedMethod"))}</small></span>
+        <span class="rank-bars">${bars.map(([label, value, className]) => `<span class="rank-bar-line"><span class="rank-bar-label">${label}</span><span class="rank-bar-track"><span class="rank-bar-fill ${className}" style="display:block;width:${Math.round(value * 100)}%"></span></span></span>`).join("")}</span>
+        <span class="rank-score">${escapeHtml(displayScore(result))}<small>${escapeHtml(t("selectedMethod"))}</small></span>
         <span class="rank-tags">${tags.slice(0, 2).map(tag => `<span class="rank-tag">${escapeHtml(tag)}</span>`).join("")}</span><span class="rank-expand">⌄</span>
         <span class="rank-insight">${strengthsFor(result.camera)}</span>
       </article>`;
@@ -339,6 +378,8 @@
         }
       });
     });
+    if (window.FocusMathUI) window.FocusMathUI.renderIndividual(resultsData.details);
+    if (window.FocusAssistant) window.FocusAssistant.setExplanation("individual", resultsData, { criteria: state.criteria, cameras: state.cameras }, selectedMethod, false);
   }
   function renderCatalogue() {
     $("#nav-count").textContent = state.cameras.length;
@@ -475,13 +516,20 @@
     refreshCalculation();
   }
   document.querySelectorAll(".profile-chip,.inspiration-card").forEach(button => button.addEventListener("click", () => applyProfile(button)));
-  $("#method-ahp").addEventListener("click", () => {
-    selectedMethod = "ahp";
+  document.querySelectorAll(".method-option").forEach(button => button.addEventListener("click", () => {
+    selectedMethod = button.dataset.method;
     renderResults();
-  });
-  $("#method-topsis").addEventListener("click", () => {
-    selectedMethod = "topsis";
-    renderResults();
+  }));
+  $("#individual-core-share").value = String(individualCoreShare);
+  $("#individual-core-share").addEventListener("change", event => {
+    individualCoreShare = Number(event.target.value);
+    try {
+      localStorage.setItem(coreShareStorageKey, String(individualCoreShare));
+    } catch (error) {
+      console.error("Could not save Profile Matching factor weights.", error);
+      notify(t("saveError"));
+    }
+    refreshCalculation();
   });
   $("#calculate-button").addEventListener("click", () => {
     refreshCalculation();
@@ -599,7 +647,9 @@
 
   window.FocusApp = {
     getCatalog: () => ({ criteria: clone(state.criteria), cameras: clone(state.cameras) }),
+    getPairwise: () => clone(state.pairwise),
     criterionName,
+    formatValue,
     formatNumber,
     notify
   };

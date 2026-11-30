@@ -1,5 +1,6 @@
 (function () {
   const STORAGE_KEY = "focus-camera-gdss-v1";
+  const CORE_SHARE_KEY = "focus-team-core-share-v1";
   const $ = selector => document.querySelector(selector);
   const t = (key, replacements) => window.I18n.t(key, replacements);
   const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
@@ -8,11 +9,15 @@
   let groupResults = null;
   let requestSequence = 0;
   let analysisTimer;
+  const savedCoreShare = localStorage.getItem(CORE_SHARE_KEY);
+  let coreShare = savedCoreShare === null ? 0.6 : Number(savedCoreShare);
+  if (!Number.isFinite(coreShare) || coreShare < 0 || coreShare > 1) coreShare = 0.6;
 
   function initialState() {
     return {
       aggregation: "arithmetic",
       method: "saw",
+      coreShare,
       selectedMemberId: "",
       members: [
         { id: makeId(), name: t("memberDefault", { number: 1 }), ratings: {} },
@@ -45,7 +50,9 @@
       if (new Set(ids).size !== ids.length) throw new Error("Saved team member ids are not unique.");
       return {
         aggregation: ["arithmetic", "geometric"].includes(parsed.aggregation) ? parsed.aggregation : "arithmetic",
-        method: ["saw", "topsis"].includes(parsed.method) ? parsed.method : "saw",
+        method: ["saw", "topsis", "profile"].includes(parsed.method) ? parsed.method : "saw",
+        coreShare: Number.isFinite(Number(parsed.coreShare)) && Number(parsed.coreShare) >= 0 && Number(parsed.coreShare) <= 1
+          ? Number(parsed.coreShare) : coreShare,
         selectedMemberId: typeof parsed.selectedMemberId === "string" ? parsed.selectedMemberId : "",
         members: parsed.members
       };
@@ -66,6 +73,18 @@
           member.ratings[criterion.id] = 3;
           changed = true;
         }
+      });
+      $("#team-core-share").addEventListener("change", event => {
+        state.coreShare = Number(event.target.value);
+        coreShare = state.coreShare;
+        saveState();
+        try {
+          localStorage.setItem(CORE_SHARE_KEY, String(coreShare));
+        } catch (error) {
+          console.error("Could not save group Profile Matching factor weights.", error);
+          window.FocusApp.notify(t("saveError"));
+        }
+        runAnalysis();
       });
       Object.keys(member.ratings).forEach(criterionId => {
         if (!criteria.some(criterion => criterion.id === criterionId)) {
@@ -162,7 +181,9 @@
   }
 
   function sortedRankings(rankings, method) {
-    return [...rankings].sort((a, b) => b[method] - a[method]);
+    return [...rankings].sort((a, b) => method === "profile"
+      ? Number(b.profile_score != null ? b.profile_score : b.score) - Number(a.profile_score != null ? a.profile_score : a.score)
+      : b[method] - a[method]);
   }
 
   function renderResults() {
@@ -174,15 +195,29 @@
     }
     container.hidden = false;
     const method = state.method;
-    const rankings = sortedRankings(result.collective.rankings, method);
-    const memberRankings = result.members.map(member => ({
-      ...member,
-      ordered: sortedRankings(member.rankings, method)
-    }));
+    const collectiveProfile = new Map(result.collective.profile_rankings.map(item => [item.camera.id, item]));
+    const rankings = sortedRankings(result.collective.rankings.map(item => ({
+      ...item,
+      profile_score: collectiveProfile.get(item.camera.id).score,
+      profile_detail: collectiveProfile.get(item.camera.id)
+    })), method);
+    const memberRankings = result.members.map(member => {
+      const profile = new Map(member.profile_rankings.map(item => [item.camera.id, item]));
+      return {
+        ...member,
+        ordered: sortedRankings(member.rankings.map(item => ({
+          ...item,
+          profile_score: profile.get(item.camera.id).score,
+          profile_detail: profile.get(item.camera.id)
+        })), method)
+      };
+    });
     const rankByMember = memberRankings.map(member => new Map(member.ordered.map((item, index) => [item.camera.id, index + 1])));
-    const scoreByMember = memberRankings.map(member => new Map(member.ordered.map(item => [item.camera.id, item[method]])));
+    const scoreByMember = memberRankings.map(member => new Map(member.ordered.map(item => [
+      item.camera.id, method === "profile" ? item.profile_score : item[method]
+    ])));
     const dispersionByCamera = new Map(result.camera_dispersion.map(item => [item.camera_id, item[method]]));
-    const selectedLabel = t(method === "saw" ? "methodAhpButton" : "methodTopsisButton");
+    const selectedLabel = t(method === "profile" ? "methodProfile" : method === "saw" ? "methodAhpButton" : "methodTopsisButton");
     $("#team-results-meta").textContent = t("teamResultsMeta", {
       members: result.members.length,
       aggregation: t(result.aggregation === "arithmetic" ? "arithmeticMean" : "geometricMean"),
@@ -195,21 +230,36 @@
       $("#team-consensus").innerHTML = "";
       $("#team-ranking-head").innerHTML = "";
       $("#team-ranking-body").innerHTML = "";
+      $("#team-method-winner-comparison").innerHTML = "";
       return;
     }
 
     const winner = rankings[0];
+    const scoreFor = item => method === "profile" ? item.profile_score : item[method];
+    const chartWidth = value => method === "profile"
+      ? Math.max(0, Math.min(100, (value - 1) / 4 * 100))
+      : Math.max(0, Math.min(100, value * 100));
     $("#team-winner").innerHTML = `<article class="team-winner">
       <div><span class="team-winner-badge">✦ ${escapeHtml(t("groupChoice"))}</span><h3>${escapeHtml(winner.camera.name)}</h3><p>${escapeHtml(winner.camera.brand)} · ${escapeHtml(t("collectiveScoreLabel"))}</p></div>
-      <div class="team-winner-score"><strong>${Math.round(winner[method] * 100)}</strong><span>/100</span></div>
+      <div class="team-winner-score"><strong>${method === "profile" ? winner.profile_score.toFixed(2) : Math.round(winner[method] * 100)}</strong><span>${method === "profile" ? "/5" : "/100"}</span></div>
     </article>`;
+    const methodWinners = ["topsis", "saw", "profile"].map(currentMethod => ({
+      method: currentMethod,
+      result: sortedRankings(result.collective.rankings.map(item => ({
+        ...item,
+        score: collectiveProfile.get(item.camera.id).score
+      })), currentMethod)[0]
+    }));
+    const distinctWinners = new Set(methodWinners.map(item => item.result.camera.id)).size > 1;
+    $("#team-method-winner-comparison").innerHTML = `<div class="method-winner-heading"><strong>${escapeHtml(t("methodWinnersTitle"))}</strong><span>${escapeHtml(t(distinctWinners ? "methodWinnersDiffer" : "methodWinnersAgree"))}</span></div><div class="method-winner-grid">${methodWinners.map(item => `<article class="method-winner-tile${item.result.camera.id === winner.camera.id ? " selected" : ""}"><span>${escapeHtml(t(item.method === "profile" ? "methodProfile" : item.method === "saw" ? "methodAhpButton" : "methodTopsisButton"))}</span><strong>${escapeHtml(item.result.camera.name)}</strong><small>${item.method === "profile" ? item.result.score.toFixed(2) + "/5" : Math.round(item.result[item.method] * 100) + "/100"}</small></article>`).join("")}</div>`;
 
     $("#team-chart").innerHTML = rankings.slice(0, 5).map(cameraResult => {
       const cameraId = cameraResult.camera.id;
-      const bars = `<div class="team-chart-series"><span class="team-chart-series-label">${escapeHtml(t("collective"))}</span><span class="team-chart-track"><span class="team-chart-bar collective" style="width:${Math.round(cameraResult[method] * 100)}%"></span></span><strong>${Math.round(cameraResult[method] * 100)}</strong></div>` +
+      const groupScore = scoreFor(cameraResult);
+      const bars = `<div class="team-chart-series"><span class="team-chart-series-label">${escapeHtml(t("collective"))}</span><span class="team-chart-track"><span class="team-chart-bar collective" style="width:${chartWidth(groupScore)}%"></span></span><strong>${method === "profile" ? groupScore.toFixed(1) : Math.round(groupScore * 100)}</strong></div>` +
         memberRankings.map((member, index) => {
           const score = scoreByMember[index].get(cameraId) || 0;
-          return `<div class="team-chart-series"><span class="team-chart-series-label">${escapeHtml(member.name)}</span><span class="team-chart-track"><span class="team-chart-bar member-${index % 5}" style="width:${Math.round(score * 100)}%"></span></span><strong>${Math.round(score * 100)}</strong></div>`;
+          return `<div class="team-chart-series"><span class="team-chart-series-label">${escapeHtml(member.name)}</span><span class="team-chart-track"><span class="team-chart-bar member-${index % 5}" style="width:${chartWidth(score)}%"></span></span><strong>${method === "profile" ? score.toFixed(1) : Math.round(score * 100)}</strong></div>`;
         }).join("");
       return `<div class="team-chart-camera"><strong>${escapeHtml(cameraResult.camera.name)}</strong>${bars}</div>`;
     }).join("");
@@ -225,8 +275,11 @@
     $("#team-ranking-body").innerHTML = rankings.map((item, index) => {
       const cameraId = item.camera.id;
       const dispersion = dispersionByCamera.get(cameraId);
-      return `<tr><td><span class="team-rank-number">${String(index + 1).padStart(2, "0")}</span><strong>${escapeHtml(item.camera.name)}</strong></td><td><strong>${Math.round(item[method] * 100)}</strong></td>${memberRankings.map((member, memberIndex) => `<td>${t("rankNumber", { rank: rankByMember[memberIndex].get(cameraId) })}</td>`).join("")}<td>${window.FocusApp.formatNumber(dispersion.range * 100)} / 100</td></tr>`;
+      const range = method === "profile" ? dispersion.range : dispersion.range * 100;
+      return `<tr><td><span class="team-rank-number">${String(index + 1).padStart(2, "0")}</span><strong>${escapeHtml(item.camera.name)}</strong></td><td><strong>${method === "profile" ? item.profile_score.toFixed(2) + "/5" : Math.round(item[method] * 100) + "/100"}</strong></td>${memberRankings.map((member, memberIndex) => `<td>${t("rankNumber", { rank: rankByMember[memberIndex].get(cameraId) })}</td>`).join("")}<td>${window.FocusApp.formatNumber(range)}</td></tr>`;
     }).join("");
+    if (window.FocusMathUI) window.FocusMathUI.renderGroup(result);
+    if (window.FocusAssistant) window.FocusAssistant.setExplanation("team", result, { criteria: window.FocusApp.getCatalog().criteria, cameras: window.FocusApp.getCatalog().cameras }, method, true);
   }
 
   async function runAnalysis() {
@@ -251,9 +304,11 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cameras: catalog.cameras,
-          criteria: catalog.criteria.map(({ id, direction }) => ({ id, direction })),
+          criteria: catalog.criteria.map(({ id, direction, name, unit }) => ({ id, direction, name, unit })),
           members: state.members.map(member => ({ id: member.id, name: member.name, ratings: member.ratings })),
-          aggregation: state.aggregation
+          aggregation: state.aggregation,
+          core_share: state.coreShare,
+          pairwise: window.FocusApp.getPairwise()
         })
       });
       const data = await response.json();
@@ -280,6 +335,7 @@
     reconcileRatings();
     $("#team-aggregation").value = state.aggregation;
     $("#team-method").value = state.method;
+    $("#team-core-share").value = String(state.coreShare);
     renderMembers();
     renderMemberEditor();
     renderResults();

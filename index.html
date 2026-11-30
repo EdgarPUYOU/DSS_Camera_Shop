@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="camera-library.js"></script>
   <script defer src="i18n.js"></script>
+  <script defer src="calculation-details-ui.js"></script>
+  <script defer src="assistant.js"></script>
   <script defer src="app.js"></script>
   <script defer src="gdss-ui.js"></script>
 </head>
@@ -120,14 +122,38 @@
           </div>
           <div class="results-meta"><span class="live-dot"></span><span id="results-count">10 cameras analyzed</span><span class="meta-separator">·</span><span data-i18n="resultsMeta">AHP + TOPSIS</span></div>
         </div>
-        <div class="algorithm-switch"><span data-i18n="methodSwitchLabel">RANKING METHOD</span><div role="group" aria-label="Choose ranking method" data-i18n-aria="methodGroupAria"><button type="button" id="method-ahp" class="method-option active" aria-pressed="true" data-method="ahp" data-i18n="methodAhpButton">AHP weighted sum</button><button type="button" id="method-topsis" class="method-option" aria-pressed="false" data-method="topsis" data-i18n="methodTopsisButton">TOPSIS</button></div></div>
+        <div class="algorithm-switch">
+          <span data-i18n="methodSwitchLabel">RANKING METHOD</span>
+          <div role="group" aria-label="Choose ranking method" data-i18n-aria="methodGroupAria">
+            <button type="button" id="method-saw" class="method-option" aria-pressed="false" data-method="saw" data-i18n="methodAhpButton">AHP weighted sum</button>
+            <button type="button" id="method-topsis" class="method-option active" aria-pressed="true" data-method="topsis" data-i18n="methodTopsisButton">TOPSIS</button>
+            <button type="button" id="method-profile" class="method-option" aria-pressed="false" data-method="profile" data-i18n="methodProfile">Profile Matching</button>
+          </div>
+          <label class="core-share-control"><span data-i18n="coreFactorSplit">Core / secondary</span><select id="individual-core-share"><option value="0.5">50 / 50</option><option value="0.6" selected>60 / 40</option><option value="0.7">70 / 30</option><option value="0.8">80 / 20</option></select></label>
+        </div>
         <div id="top-pick"></div>
+        <div id="method-winner-comparison" class="method-winner-comparison" aria-label="Winners by method" data-i18n-aria="methodWinnersAria"></div>
         <div class="ranking-header">
           <div><h3 data-i18n="rankingTitle">The complete ranking</h3><span data-i18n="rankingSubtitle">Compare scores and explore each model.</span></div>
-          <div class="chart-legend"><span><i class="legend-topsis"></i><span data-i18n="legendAhp">AHP</span></span><span><i class="legend-saw"></i><span data-i18n="legendTopsis">TOPSIS</span></span></div>
+          <div class="chart-legend"><span><i class="legend-saw"></i><span data-i18n="legendAhp">AHP + SAW</span></span><span><i class="legend-topsis"></i><span data-i18n="legendTopsis">AHP + TOPSIS</span></span><span><i class="legend-profile"></i><span data-i18n="methodProfile">Profile Matching</span></span></div>
         </div>
         <div id="ranking-list" class="ranking-list"></div>
         <p class="comparison-note" data-i18n="scoreExplanation">Scores show relative closeness to your ideal camera—not an absolute quality rating.</p>
+        <div id="individual-math-details" class="math-details"></div>
+        <section class="assistant-card" aria-labelledby="assistant-individual-title">
+          <div class="assistant-heading"><span class="assistant-icon" aria-hidden="true">✳</span><div><span class="assistant-kicker" data-i18n="assistantOfflineBadge">OFFLINE DATA ANALYSIS</span><h3 id="assistant-individual-title" data-i18n="assistantTitle">AI recommendation assistant</h3></div></div>
+          <div id="assistant-individual-content" class="assistant-explanation"></div>
+          <form class="assistant-form" data-assistant-mode="individual">
+            <label><span data-i18n="assistantQuestionLabel">Ask a follow-up question</span><textarea name="question" rows="2" maxlength="500" data-i18n-placeholder="assistantQuestionPlaceholder" placeholder="Why does this camera rank higher?"></textarea></label>
+            <button type="submit" class="secondary-button"><span data-i18n="assistantAsk">Ask the assistant</span><span aria-hidden="true">↗</span></button>
+            <details class="llm-opt-in"><summary data-i18n="llmOptInTitle">Optional OpenAI wording enhancement</summary>
+              <p data-i18n="llmPrivacyNote">Only when you provide a key, check consent, and submit a question, Focus sends the question and recommendation data to OpenAI. The key is not saved.</p>
+              <label class="llm-consent"><input type="checkbox" name="llmConsent"><span data-i18n="llmConsentLabel">I agree to send this recommendation data to OpenAI for this question.</span></label>
+              <label><span data-i18n="llmKeyLabel">OpenAI API key</span><input type="password" name="apiKey" autocomplete="off" spellcheck="false"></label>
+            </details>
+            <p class="assistant-response" role="status" aria-live="polite"></p>
+          </form>
+        </section>
       </section>
 
       <section class="team-section" id="team" aria-labelledby="team-title">
@@ -151,7 +177,11 @@
               <select id="team-method">
                 <option value="saw" data-i18n="methodAhpButton">AHP weighted sum</option>
                 <option value="topsis">TOPSIS</option>
+                <option value="profile" data-i18n="methodProfile">Profile Matching</option>
               </select>
+            </label>
+            <label><span data-i18n="coreFactorSplit">Core / secondary</span>
+              <select id="team-core-share"><option value="0.5">50 / 50</option><option value="0.6" selected>60 / 40</option><option value="0.7">70 / 30</option><option value="0.8">80 / 20</option></select>
             </label>
           </div>
           <div id="team-member-list" class="team-member-list" role="group" aria-label="Team participants" data-i18n-aria="teamParticipants"></div>
@@ -167,6 +197,7 @@
             <span id="team-results-meta" class="team-results-meta"></span>
           </div>
           <div id="team-winner"></div>
+          <div id="team-method-winner-comparison" class="method-winner-comparison" aria-label="Winners by method" data-i18n-aria="methodWinnersAria"></div>
           <div class="team-results-grid">
             <section class="team-result-card">
               <h4 data-i18n="teamChartTitle">Member score comparison</h4>
@@ -188,6 +219,21 @@
               </table>
             </div>
           </section>
+          <section class="assistant-card team-assistant-card" aria-labelledby="assistant-team-title">
+            <div class="assistant-heading"><span class="assistant-icon" aria-hidden="true">✳</span><div><span class="assistant-kicker" data-i18n="assistantOfflineBadge">OFFLINE DATA ANALYSIS</span><h3 id="assistant-team-title" data-i18n="assistantTitle">AI recommendation assistant</h3></div></div>
+            <div id="assistant-team-content" class="assistant-explanation"></div>
+            <form class="assistant-form" data-assistant-mode="team">
+              <label><span data-i18n="assistantQuestionLabel">Ask a follow-up question</span><textarea name="question" rows="2" maxlength="500" data-i18n-placeholder="assistantQuestionPlaceholder" placeholder="Why does this camera rank higher?"></textarea></label>
+              <button type="submit" class="secondary-button"><span data-i18n="assistantAsk">Ask the assistant</span><span aria-hidden="true">↗</span></button>
+              <details class="llm-opt-in"><summary data-i18n="llmOptInTitle">Optional OpenAI wording enhancement</summary>
+                <p data-i18n="llmPrivacyNote">Only when you provide a key, check consent, and submit a question, Focus sends the question and recommendation data to OpenAI. The key is not saved.</p>
+                <label class="llm-consent"><input type="checkbox" name="llmConsent"><span data-i18n="llmConsentLabel">I agree to send this recommendation data to OpenAI for this question.</span></label>
+                <label><span data-i18n="llmKeyLabel">OpenAI API key</span><input type="password" name="apiKey" autocomplete="off" spellcheck="false"></label>
+              </details>
+              <p class="assistant-response" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+          <div id="team-math-details" class="math-details"></div>
         </div>
       </section>
 

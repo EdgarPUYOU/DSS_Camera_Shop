@@ -49,6 +49,9 @@ class DecisionAlgorithmTests(unittest.TestCase):
         self.assertEqual(result["rankings"][0]["camera"]["id"], "a")
         self.assertAlmostEqual(result["rankings"][0]["saw"], 1.0)
         self.assertEqual(result["consistency_ratio"], 0.0)
+        self.assertIn("profile_rankings", result)
+        self.assertEqual(len(result["details"]["topsis"]["normalized"]), 2)
+        self.assertAlmostEqual(result["details"]["ahp"]["weights"][0], 1.0)
 
     def test_invalid_matrix_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -76,6 +79,9 @@ class DecisionAlgorithmTests(unittest.TestCase):
         self.assertAlmostEqual(result["criterion_dispersion"][0]["range"], 4.0)
         self.assertAlmostEqual(result["criterion_dispersion"][0]["mean"], 3.0)
         self.assertIn("topsis", result["camera_dispersion"][0])
+        self.assertIn("profile", result["camera_dispersion"][0])
+        self.assertIn("details", result["collective"])
+        self.assertEqual(len(result["aggregation_details"]), 2)
 
     def test_group_calculation_supports_geometric_aggregation_and_requires_two_members(self):
         payload = {

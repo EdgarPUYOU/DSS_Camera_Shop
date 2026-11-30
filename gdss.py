@@ -6,7 +6,8 @@ import math
 from statistics import mean, pstdev
 from typing import Any
 
-from algorithms import rank_cameras, weights_from_ratings
+from algorithms import build_calculation_details, pairwise_weights, rank_cameras, weights_from_ratings
+from profile_matching import profile_matching
 
 
 def _validate_ratings(ratings: Any, criteria: list[dict[str, Any]]) -> list[float]:
@@ -42,6 +43,13 @@ def calculate_group(payload: dict[str, Any]) -> dict[str, Any]:
     criteria = payload.get("criteria")
     members = payload.get("members")
     aggregation = payload.get("aggregation")
+    raw_core_share = payload.get("core_share", 0.6)
+    if isinstance(raw_core_share, bool):
+        raise ValueError("Core-factor share must be between 0 and 1.")
+    try:
+        core_share = float(raw_core_share)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Core-factor share must be between 0 and 1.") from error
     if not isinstance(cameras, list) or not isinstance(criteria, list):
         raise ValueError("Request must include camera and criterion lists.")
     if not isinstance(members, list) or len(members) < 2:
@@ -60,6 +68,12 @@ def calculate_group(payload: dict[str, Any]) -> dict[str, Any]:
     camera_ids = [camera["id"] for camera in cameras]
     if len(set(camera_ids)) != len(camera_ids):
         raise ValueError("Camera ids must be unique.")
+    pairwise = payload.get("pairwise", [[1.0] * len(criteria) for _ in criteria])
+    if not isinstance(pairwise, list) or len(pairwise) != len(criteria) or any(
+        not isinstance(row, list) or len(row) != len(criteria) for row in pairwise
+    ):
+        raise ValueError("Pairwise matrix size must match the criteria count.")
+    expert = pairwise_weights(pairwise)
 
     member_ids: set[str] = set()
     parsed_members = []
@@ -77,15 +91,21 @@ def calculate_group(payload: dict[str, Any]) -> dict[str, Any]:
         parsed_members.append({"id": member_id, "name": name.strip(), "ratings": ratings})
 
     member_weights = [weights_from_ratings(member["ratings"]) for member in parsed_members]
-    member_rankings = [
-        {
+    member_rankings = []
+    for member, weights in zip(parsed_members, member_weights):
+        rankings = rank_cameras(cameras, criteria, weights)
+        profile_result = profile_matching(cameras, criteria, member["ratings"], weights, core_share)
+        member_rankings.append({
             "id": member["id"],
             "name": member["name"],
+            "ratings": {criterion["id"]: member["ratings"][index] for index, criterion in enumerate(criteria)},
             "weights": weights,
-            "rankings": rank_cameras(cameras, criteria, weights),
-        }
-        for member, weights in zip(parsed_members, member_weights)
-    ]
+            "rankings": rankings,
+            "profile_rankings": profile_result["rankings"],
+            "details": build_calculation_details(
+                criteria, member["ratings"], weights, pairwise, expert, rankings, profile_result
+            ),
+        })
 
     aggregated_ratings = []
     for criterion_index in range(len(criteria)):
@@ -96,6 +116,10 @@ def calculate_group(payload: dict[str, Any]) -> dict[str, Any]:
             aggregated_ratings.append(mean(ratings))
     collective_weights = weights_from_ratings(aggregated_ratings)
     collective_rankings = rank_cameras(cameras, criteria, collective_weights)
+    collective_profile = profile_matching(cameras, criteria, aggregated_ratings, collective_weights, core_share)
+    collective_details = build_calculation_details(
+        criteria, aggregated_ratings, collective_weights, pairwise, expert, collective_rankings, collective_profile
+    )
 
     criterion_dispersion = []
     for index, criterion in enumerate(criteria):
@@ -115,12 +139,36 @@ def calculate_group(payload: dict[str, Any]) -> dict[str, Any]:
                 next(item["topsis"] for item in member["rankings"] if item["camera"]["id"] == camera_id)
                 for member in member_rankings
             ]),
+            "profile": _dispersion([
+                next(item["score"] for item in member["profile_rankings"] if item["camera"]["id"] == camera_id)
+                for member in member_rankings
+            ]),
+        })
+
+    aggregation_details = []
+    for index, criterion in enumerate(criteria):
+        values = [member["ratings"][index] for member in parsed_members]
+        aggregation_details.append({
+            "criterion_id": criterion["id"],
+            "values": values,
+            "aggregate": aggregated_ratings[index],
+            "range": max(values) - min(values),
+            "stddev": pstdev(values),
+            "factor": "core" if aggregated_ratings[index] >= 4 else "secondary",
         })
 
     return {
         "aggregation": aggregation,
-        "collective": {"weights": collective_weights, "rankings": collective_rankings},
+        "core_share": core_share,
+        "collective": {
+            "weights": collective_weights,
+            "rankings": collective_rankings,
+            "profile_rankings": collective_profile["rankings"],
+            "details": collective_details,
+        },
         "members": member_rankings,
+        "aggregated_ratings": aggregated_ratings,
         "criterion_dispersion": criterion_dispersion,
         "camera_dispersion": camera_dispersion,
+        "aggregation_details": aggregation_details,
     }
