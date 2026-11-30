@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: focus-camera-dss
+    runtime: python
+    plan: free
+    buildCommand: python -m py_compile server.py algorithms.py gdss.py profile_matching.py
+    startCommand: python server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0

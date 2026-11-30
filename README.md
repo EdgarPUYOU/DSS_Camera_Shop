@@ -13,6 +13,19 @@ Python 3.9 or later is required; the app uses only the Python standard library.
 
 Do not open `index.html` directly: recommendations are calculated by the local Python API served by `server.py`.
 
+## Deploy on Render
+
+The repository includes a Render Blueprint in `render.yaml`.
+
+1. Commit and push the project to GitHub.
+2. In Render, choose **New → Blueprint**, connect the GitHub repository, and select the branch containing `render.yaml`.
+3. Review the `focus-camera-dss` web service and apply the Blueprint.
+4. When the deployment is healthy, open the `onrender.com` URL shown in the Render dashboard. Render uses `/api/health` for its health check and provides the port automatically.
+
+The free web service may spin down when idle, so the first visit after inactivity can take longer. Catalog and team data are stored in each visitor's browser `localStorage`; they are not shared across browsers or devices and are not backed up on the server. No database or Python package installation is required.
+
+The optional OpenAI feature relays the visitor's API key, question, and recommendation context through this app to OpenAI after explicit consent. The app does not save the key or log request bodies. Only enable that feature on a deployment you control and trust.
+
 ## Use
 
 - Set criterion priorities from 1 to 5 or choose a quick profile.
@@ -31,7 +44,7 @@ Do not open `index.html` directly: recommendations are calculated by the local P
 - `server.py`: local static-file server and individual/team JSON calculation APIs.
 - `gdss-ui.js`: participant management, persistent team ratings, and collective results view.
 - `assistant.js`, `calculation-details-ui.js`: offline result explanations, optional consent-based LLM follow-up, and expandable method calculations.
-- `test_algorithms.py`, `test_profile_matching.py`: focused Python unit tests.
+- `test_algorithms.py`, `test_profile_matching.py`, `test_server.py`: focused Python unit tests.
 - `assets/`: locally served editorial photography from Unsplash; the featured camera photo is illustrative, not the exact recommended model.
 
 ## Test

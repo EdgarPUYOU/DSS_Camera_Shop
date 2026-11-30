@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
 from algorithms import calculate
@@ -15,6 +17,7 @@ from gdss import calculate_group
 
 ROOT = Path(__file__).resolve().parent
 MAX_REQUEST_BYTES = 2_000_000
+STATIC_EXTENSIONS = {".html", ".css", ".js", ".jpg", ".jpeg", ".png", ".webp", ".svg"}
 
 
 class LLMProviderError(Exception):
@@ -28,6 +31,19 @@ class FocusHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path == "/api/health":
             self._send_json(200, {"status": "ok"})
+            return
+        requested_path = urlsplit(self.path).path
+        if requested_path == "/":
+            self.path = "/index.html"
+            requested_path = "/index.html"
+        static_path = (ROOT / unquote(requested_path).lstrip("/")).resolve()
+        if (
+            static_path == ROOT
+            or ROOT not in static_path.parents
+            or static_path.suffix.lower() not in STATIC_EXTENSIONS
+            or not static_path.is_file()
+        ):
+            self.send_error(404)
             return
         super().do_GET()
 
@@ -133,9 +149,11 @@ class FocusHandler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    address = ("127.0.0.1", 8000)
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "8000"))
+    address = (host, port)
     with ThreadingHTTPServer(address, FocusHandler) as server:
-        print(f"Focus is running at http://{address[0]}:{address[1]} (Ctrl+C to stop)")
+        print(f"Focus is running at http://{host}:{port} (Ctrl+C to stop)")
         try:
             server.serve_forever()
         except KeyboardInterrupt:
