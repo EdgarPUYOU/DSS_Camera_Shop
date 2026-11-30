@@ -18,20 +18,22 @@ Do not open `index.html` directly: recommendations are calculated by the local P
 - Set criterion priorities from 1 to 5 or choose a quick profile.
 - Switch the result ranking between **AHP weighted sum** (AHP preference weights combined with min-max SAW scoring) and **TOPSIS**.
 - Add and edit cameras and criteria. Data stays in this browser's local storage.
+- Open **Team GDSS** to create a team of at least two participants, edit each member's 1–5 ratings, and compare arithmetic or geometric group aggregation. Individual and collective AHP-weighted-sum/TOPSIS rankings, camera score spread, and criterion rating dispersion are shown together. Team members and votes are saved separately in this browser's local storage.
 - Open **Expert mode** to edit Saaty pairwise comparisons and inspect the Python-calculated consistency ratio. The warning appears at CR ≥ 0.10.
 - Use the language selector to switch between English and Bahasa Indonesia.
 
 ## Files
 
 - `index.html`, `styles.css`, `i18n.js`, `app.js`: responsive, bilingual interface.
-- `algorithms.py`: AHP, TOPSIS, and SAW calculations.
-- `server.py`: local static-file server and JSON calculation API.
+- `algorithms.py`, `gdss.py`: individual AHP/TOPSIS/SAW calculations and group preference aggregation/dispersion.
+- `server.py`: local static-file server and individual/team JSON calculation APIs.
+- `gdss-ui.js`: participant management, persistent team ratings, and collective results view.
 - `test_algorithms.py`: focused Python unit tests.
 - `assets/`: locally served editorial photography from Unsplash; the featured camera photo is illustrative, not the exact recommended model.
 
 ## Test
 
-Run `python -m unittest -v`.
+Run `python -m unittest -v`. To try the full group workflow, start the server, open **Team GDSS**, adjust ratings for the two default members (add a third if desired), select an aggregation and ranking method, then calculate the team recommendation. Add or edit a catalog camera or criterion and the team form will update to match.
 
 ## Adding cameras
 

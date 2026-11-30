@@ -92,6 +92,7 @@
       console.error("Could not save Focus data.", error);
       notify(t("saveError"));
     }
+    window.dispatchEvent(new CustomEvent("focus-catalogue-change"));
   }
   function notify(message) {
     const toast = $("#toast");
@@ -596,6 +597,12 @@
     selected.value = window.I18n.getLanguage();
   });
 
+  window.FocusApp = {
+    getCatalog: () => ({ criteria: clone(state.criteria), cameras: clone(state.cameras) }),
+    criterionName,
+    formatNumber,
+    notify
+  };
   renderAll();
   refreshCalculation();
 })();

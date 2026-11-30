@@ -1,6 +1,7 @@
 import unittest
 
 from algorithms import calculate, pairwise_weights, rank_cameras, weights_from_ratings
+from gdss import calculate_group
 
 
 class DecisionAlgorithmTests(unittest.TestCase):
@@ -52,6 +53,62 @@ class DecisionAlgorithmTests(unittest.TestCase):
     def test_invalid_matrix_is_rejected(self):
         with self.assertRaises(ValueError):
             pairwise_weights([[1, 2], [1]])
+
+    def test_group_calculation_aggregates_weights_and_reports_dispersion(self):
+        payload = {
+            "aggregation": "arithmetic",
+            "cameras": [
+                {"id": "cheap", "values": {"price": 100, "video": 2}},
+                {"id": "video", "values": {"price": 300, "video": 9}},
+            ],
+            "criteria": [
+                {"id": "price", "direction": "min"},
+                {"id": "video", "direction": "max"},
+            ],
+            "members": [
+                {"id": "a", "name": "Alex", "ratings": {"price": 5, "video": 1}},
+                {"id": "b", "name": "Sam", "ratings": {"price": 1, "video": 5}},
+            ],
+        }
+        result = calculate_group(payload)
+        self.assertEqual(len(result["members"]), 2)
+        self.assertAlmostEqual(sum(result["collective"]["weights"]), 1.0)
+        self.assertAlmostEqual(result["criterion_dispersion"][0]["range"], 4.0)
+        self.assertAlmostEqual(result["criterion_dispersion"][0]["mean"], 3.0)
+        self.assertIn("topsis", result["camera_dispersion"][0])
+
+    def test_group_calculation_supports_geometric_aggregation_and_requires_two_members(self):
+        payload = {
+            "aggregation": "geometric",
+            "cameras": [
+                {"id": "a", "values": {"x": 1, "y": 2}},
+                {"id": "b", "values": {"x": 2, "y": 1}},
+            ],
+            "criteria": [{"id": "x", "direction": "max"}, {"id": "y", "direction": "min"}],
+            "members": [
+                {"id": "a", "name": "Alex", "ratings": {"x": 1, "y": 5}},
+                {"id": "b", "name": "Sam", "ratings": {"x": 4, "y": 1}},
+            ],
+        }
+        result = calculate_group(payload)
+        self.assertEqual(result["aggregation"], "geometric")
+        self.assertAlmostEqual(result["collective"]["weights"][0], 2 / (2 + 5 ** 0.5))
+        payload["members"].pop()
+        with self.assertRaisesRegex(ValueError, "At least two"):
+            calculate_group(payload)
+
+    def test_group_calculation_rejects_out_of_range_ratings(self):
+        payload = {
+            "aggregation": "arithmetic",
+            "cameras": [],
+            "criteria": [{"id": "x", "direction": "max"}],
+            "members": [
+                {"id": "a", "name": "Alex", "ratings": {"x": 0}},
+                {"id": "b", "name": "Sam", "ratings": {"x": 3}},
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "from 1 to 5"):
+            calculate_group(payload)
 
 
 if __name__ == "__main__":

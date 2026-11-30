@@ -13,6 +13,7 @@
   <script defer src="camera-library.js"></script>
   <script defer src="i18n.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="gdss-ui.js"></script>
 </head>
 <body>
   <div class="page-shell">
@@ -23,6 +24,7 @@
       </a>
       <nav class="main-nav" aria-label="Main navigation" data-i18n-aria="mainNavigation">
         <a href="#trouver" class="nav-link active" data-nav="trouver" data-i18n="navFinder">Find my camera</a>
+        <a href="#team" class="nav-link" data-nav="team" data-i18n="navTeam">Team GDSS</a>
         <a href="#catalogue" class="nav-link" data-nav="catalogue"><span data-i18n="navCatalog">Catalog</span> <span class="nav-count" id="nav-count">10</span></a>
       </nav>
       <label class="language-control"><span data-i18n="languageLabel">Language</span><select id="language-select" data-i18n-aria="languageAria"><option value="en">English</option><option value="id">Bahasa Indonesia</option></select></label>
@@ -128,10 +130,71 @@
         <p class="comparison-note" data-i18n="scoreExplanation">Scores show relative closeness to your ideal camera—not an absolute quality rating.</p>
       </section>
 
+      <section class="team-section" id="team" aria-labelledby="team-title">
+        <div class="team-heading">
+          <div>
+            <div class="step-label"><span>03</span> <span data-i18n="teamEyebrow">GROUP DECISION</span></div>
+            <h2 id="team-title" data-i18n="teamTitle">Decide together.</h2>
+            <p data-i18n="teamDescription">Compare each member’s priorities, then find the camera that best fits the group.</p>
+          </div>
+          <button type="button" class="secondary-button" id="add-team-member"><span>＋</span><span data-i18n="addMember">Add participant</span></button>
+        </div>
+        <div class="team-workspace">
+          <div class="team-controls">
+            <label><span data-i18n="aggregationLabel">Group preference aggregation</span>
+              <select id="team-aggregation">
+                <option value="arithmetic" data-i18n="arithmeticMean">Arithmetic mean</option>
+                <option value="geometric" data-i18n="geometricMean">Geometric mean (AHP)</option>
+              </select>
+            </label>
+            <label><span data-i18n="teamRankingMethod">Collective ranking method</span>
+              <select id="team-method">
+                <option value="saw" data-i18n="methodAhpButton">AHP weighted sum</option>
+                <option value="topsis">TOPSIS</option>
+              </select>
+            </label>
+          </div>
+          <div id="team-member-list" class="team-member-list" role="group" aria-label="Team participants" data-i18n-aria="teamParticipants"></div>
+          <div id="team-member-editor" class="team-member-editor"></div>
+          <div class="team-analysis-actions">
+            <p id="team-status" role="status" aria-live="polite"></p>
+            <button type="button" class="primary-button" id="calculate-team"><span data-i18n="calculateTeam">Calculate team recommendation</span><span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <div id="team-results" class="team-results" aria-live="polite" hidden>
+          <div class="team-results-heading">
+            <div><div class="step-label"><span>04</span> <span data-i18n="teamSummaryEyebrow">TEAM SUMMARY</span></div><h3 data-i18n="teamSummaryTitle">A shared point of view.</h3></div>
+            <span id="team-results-meta" class="team-results-meta"></span>
+          </div>
+          <div id="team-winner"></div>
+          <div class="team-results-grid">
+            <section class="team-result-card">
+              <h4 data-i18n="teamChartTitle">Member score comparison</h4>
+              <p data-i18n="teamChartHint">Top cameras by the selected collective method.</p>
+              <div id="team-chart" class="team-chart"></div>
+            </section>
+            <section class="team-result-card">
+              <h4 data-i18n="criterionConsensusTitle">Agreement by criterion</h4>
+              <p data-i18n="criterionConsensusHint">Rating range across participants (maximum minus minimum).</p>
+              <div id="team-consensus" class="team-consensus"></div>
+            </section>
+          </div>
+          <section class="team-result-card team-ranking-card">
+            <h4 data-i18n="teamRankingTitle">Collective ranking and member ranks</h4>
+            <div class="table-wrap">
+              <table class="team-ranking-table">
+                <thead id="team-ranking-head"></thead>
+                <tbody id="team-ranking-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+
       <section class="catalogue-section" id="catalogue">
         <div class="catalogue-title">
           <div>
-            <div class="step-label"><span>03</span> <span data-i18n="addYourOwn">MAKE IT YOURS</span></div>
+            <div class="step-label"><span>04</span> <span data-i18n="addYourOwn">MAKE IT YOURS</span></div>
             <h2 data-i18n="catalogTitle">A catalog that grows with you.</h2>
             <p data-i18n="catalogDescription">Add your favorite models and tailor the criteria to your needs.</p>
           </div>
@@ -156,7 +219,7 @@
 
       <section class="expert-panel" id="expert-panel" hidden>
         <div class="expert-heading">
-          <div><div class="step-label"><span>04</span> <span data-i18n="expertSection">EXPERT WORKSPACE</span></div><h2 data-i18n="expertTitle">AHP pairwise comparison matrix</h2><p data-i18n="expertDescription">Compare criteria in pairs using Saaty’s 1–9 scale. Reciprocal values are applied automatically.</p></div>
+          <div><div class="step-label"><span>05</span> <span data-i18n="expertSection">EXPERT WORKSPACE</span></div><h2 data-i18n="expertTitle">AHP pairwise comparison matrix</h2><p data-i18n="expertDescription">Compare criteria in pairs using Saaty’s 1–9 scale. Reciprocal values are applied automatically.</p></div>
           <div class="expert-stamp">AHP <span>↗</span></div>
         </div>
         <div class="expert-content">

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from algorithms import calculate
+from gdss import calculate_group
 
 
 ROOT = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ class FocusHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path != "/api/calculate":
+        if self.path not in {"/api/calculate", "/api/group-calculate"}:
             self._send_json(404, {"error": "Not found."})
             return
         try:
@@ -35,7 +36,7 @@ class FocusHandler(SimpleHTTPRequestHandler):
             request = json.loads(self.rfile.read(length))
             if not isinstance(request, dict):
                 raise ValueError("Request body must be a JSON object.")
-            result = calculate(request)
+            result = calculate_group(request) if self.path == "/api/group-calculate" else calculate(request)
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as error:
             self._send_json(400, {"error": str(error)})
             return
