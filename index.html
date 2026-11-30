@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f4">
+  <meta name="description" content="Trouvez l'appareil photo hybride qui correspond à vos priorités avec les méthodes AHP et TOPSIS.">
+  <title>Focus — Trouvez votre caméra</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="ahp.js"></script>
+  <script defer src="topsis.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Focus, accueil">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>focus<span class="brand-dot">.</span></span>
+      </a>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <a href="#trouver" class="nav-link active" data-nav="trouver">Trouver ma caméra</a>
+        <a href="#catalogue" class="nav-link" data-nav="catalogue">Le catalogue <span class="nav-count" id="nav-count">10</span></a>
+      </nav>
+      <button class="expert-button" id="expert-toggle" aria-expanded="false">
+        <span class="settings-icon" aria-hidden="true">⚙</span>
+        <span>Mode expert</span>
+      </button>
+    </header>
+
+    <main>
+      <section class="hero" id="trouver">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> LE BON CHOIX, SANS DEVINER</div>
+          <h1>Votre prochaine caméra.<br><span>Votre choix, éclairé.</span></h1>
+          <p>Quelques priorités suffisent. Notre analyse compare les appareils pour trouver celui qui vous correspond vraiment.</p>
+        </div>
+        <div class="hero-note">
+          <span class="hero-note-icon">✳</span>
+          <span><strong>Une recommandation faite pour vous</strong><br>Pas pour tout le monde.</span>
+        </div>
+        <div class="hero-decoration" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-core"><span></span></div></div>
+      </section>
+
+      <section class="finder-layout" aria-label="Personnaliser les priorités">
+        <div class="preferences-card">
+          <div class="section-heading">
+            <div>
+              <div class="step-label"><span>01</span> VOS PRIORITÉS</div>
+              <h2>Qu’est-ce qui compte pour vous ?</h2>
+            </div>
+            <div class="scale-hint"><span>1</span> Peu important <span class="scale-dash">—</span> Très important <span>5</span></div>
+          </div>
+          <div class="profiles" aria-label="Profils rapides">
+            <span class="profiles-label">OU CHOISISSEZ UN PROFIL</span>
+            <button type="button" class="profile-chip" data-profile="travel"><span>↗</span> Voyage & vlog</button>
+            <button type="button" class="profile-chip" data-profile="video"><span>▶</span> Créateur vidéo</button>
+            <button type="button" class="profile-chip" data-profile="resolution"><span>✳</span> Haute résolution</button>
+            <button type="button" class="profile-chip" data-profile="budget"><span>◎</span> Budget serré</button>
+          </div>
+          <div id="criteria-sliders" class="criteria-sliders"></div>
+          <div class="preferences-footer">
+            <span class="private-note"><span class="lock-icon">⌑</span> Vos préférences restent privées, sur cet appareil.</span>
+            <button class="primary-button" id="calculate-button">Calculer ma recommandation <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+
+        <aside class="method-card">
+          <div class="method-topline"><span class="method-spark">✳</span> NOTRE MÉTHODE</div>
+          <h3>Deux méthodes.<br>Un choix plus juste.</h3>
+          <p>Votre importance pour chaque critère est transformée en poids, puis chaque appareil est comparé aux meilleures et aux moins bonnes performances.</p>
+          <div class="method-divider"></div>
+          <div class="method-step"><span class="method-number">01</span><span><strong>AHP</strong><small>Vos priorités deviennent des poids.</small></span><span class="method-check">✓</span></div>
+          <div class="method-step"><span class="method-number">02</span><span><strong>TOPSIS</strong><small>Les caméras sont classées pour vous.</small></span><span class="method-check">✓</span></div>
+          <div class="method-foot"><span class="method-live"></span> Analyse transparente & personnalisée</div>
+        </aside>
+      </section>
+
+      <section class="results-section" id="results" aria-live="polite">
+        <div class="results-heading">
+          <div>
+            <div class="step-label"><span>02</span> VOTRE SÉLECTION</div>
+            <h2>Celles qui vous ressemblent.</h2>
+          </div>
+          <div class="results-meta"><span class="live-dot"></span><span id="results-count">10 appareils analysés</span><span class="meta-separator">·</span><span>TOPSIS + SAW</span></div>
+        </div>
+        <div id="top-pick"></div>
+        <div class="ranking-header">
+          <div><h3>Le classement complet</h3><span>Comparez les scores et explorez chaque modèle.</span></div>
+          <div class="chart-legend"><span><i class="legend-topsis"></i> TOPSIS</span><span><i class="legend-saw"></i> SAW</span></div>
+        </div>
+        <div id="ranking-list" class="ranking-list"></div>
+        <p class="comparison-note">Les scores indiquent une proximité relative avec votre caméra idéale — pas une note absolue de qualité.</p>
+      </section>
+
+      <section class="catalogue-section" id="catalogue">
+        <div class="catalogue-title">
+          <div>
+            <div class="step-label"><span>03</span> À VOUS DE JOUER</div>
+            <h2>Un catalogue qui évolue avec vous.</h2>
+            <p>Ajoutez vos modèles favoris et ajustez les critères à votre façon.</p>
+          </div>
+          <div class="catalogue-actions">
+            <button class="secondary-button" id="add-camera-open"><span>＋</span> Ajouter une caméra</button>
+            <button class="secondary-button" id="add-criterion-open"><span>＋</span> Ajouter un critère</button>
+            <button class="secondary-button" id="reset-data"><span>↺</span> Réinitialiser</button>
+          </div>
+        </div>
+        <div class="catalogue-toolbar">
+          <span><strong id="catalogue-count">10 appareils</strong><span class="toolbar-separator">·</span><span id="criteria-count">6 critères actifs</span></span>
+          <span class="saved-label"><span class="saved-dot"></span> Enregistré sur cet appareil</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead id="catalogue-head"></thead>
+            <tbody id="catalogue-body"></tbody>
+          </table>
+          <div id="empty-catalogue" class="empty-state" hidden>Aucune caméra dans le catalogue. Ajoutez-en une pour commencer.</div>
+        </div>
+      </section>
+
+      <section class="expert-panel" id="expert-panel" hidden>
+        <div class="expert-heading">
+          <div><div class="step-label"><span>04</span> ESPACE EXPERT</div><h2>Matrice de comparaison AHP</h2><p>Comparez les critères deux à deux sur l’échelle de Saaty (1 à 9). La valeur réciproque est appliquée automatiquement.</p></div>
+          <div class="expert-stamp">AHP <span>↗</span></div>
+        </div>
+        <div class="expert-content">
+          <div class="matrix-wrap"><div id="pairwise-matrix"></div></div>
+          <aside class="consistency-card" id="consistency-card"></aside>
+        </div>
+      </section>
+    </main>
+    <footer><a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><span>focus<span class="brand-dot">.</span></span></a><span>Une décision plus simple, une image à la fois.</span><span>Les scores sont indicatifs.</span></footer>
+  </div>
+
+  <dialog id="camera-dialog" class="edit-dialog">
+    <form id="camera-form" method="dialog">
+      <div class="dialog-heading"><div><div class="step-label"><span>+</span> CATALOGUE</div><h2 id="camera-dialog-title">Ajouter une caméra</h2></div><button type="button" class="close-dialog" aria-label="Fermer">×</button></div>
+      <input type="hidden" name="cameraId">
+      <label>Nom du modèle<input name="name" required maxlength="70" placeholder="ex. Sony Alpha a7 IV"></label>
+      <div class="form-grid"><label>Marque<input name="brand" required maxlength="40" placeholder="Sony"></label><label>Tags<input name="tags" maxlength="80" placeholder="Plein Format, Hybride"></label></div>
+      <label>Description courte<input name="description" maxlength="120" placeholder="Un hybride polyvalent pour la photo et la vidéo."></label>
+      <div id="camera-value-fields" class="value-fields"></div>
+      <div class="dialog-actions"><button type="button" class="secondary-button cancel-dialog">Annuler</button><button type="submit" class="primary-button">Enregistrer <span>↗</span></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="criterion-dialog" class="edit-dialog">
+    <form id="criterion-form" method="dialog">
+      <div class="dialog-heading"><div><div class="step-label"><span>+</span> CRITÈRES</div><h2 id="criterion-dialog-title">Ajouter un critère</h2></div><button type="button" class="close-dialog" aria-label="Fermer">×</button></div>
+      <input type="hidden" name="criterionId">
+      <label>Nom du critère<input name="name" required maxlength="50" placeholder="ex. Stabilisation"></label>
+      <div class="form-grid"><label>Unité<input name="unit" maxlength="18" placeholder="/10"></label><label>Direction<select name="direction"><option value="max">Maximiser — plus est mieux</option><option value="min">Minimiser — moins est mieux</option></select></label></div>
+      <label>Valeur par défaut<input name="defaultValue" type="number" step="any" value="0" required></label>
+      <div class="dialog-actions"><button type="button" class="secondary-button cancel-dialog">Annuler</button><button type="submit" class="primary-button">Enregistrer <span>↗</span></button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
