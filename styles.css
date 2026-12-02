@@ -65,7 +65,7 @@ h1, h2, h3, p { margin-top: 0; }
 .step-label { display: flex; align-items: center; gap: 8px; color: #778078; font-size: 9px; letter-spacing: 1.25px; }
 .step-label > span { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 6px; background: #eaf1eb; color: #47805a; font-size: 9px; letter-spacing: 0; }
 .section-heading h2, .results-heading h2, .catalogue-title h2, .expert-heading h2 { margin: 10px 0 0; font-family: Manrope, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -.8px; }
-.scale-hint { display: flex; gap: 6px; align-items: center; padding-bottom: 3px; color: #9a9f99; font-size: 9px; white-space: nowrap; }
+.scale-hint { display: flex; align-items: center; max-width: 260px; padding-bottom: 3px; color: #9a9f99; font-size: 9px; line-height: 1.4; text-align: right; white-space: normal; }
 .scale-hint > span:first-child, .scale-hint > span:last-child { color: #4a7958; font-weight: 700; }
 .scale-dash { color: #b8beb8; }
 .profiles { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 21px 0 11px; }
@@ -277,8 +277,7 @@ footer { display: flex; justify-content: space-between; align-items: center; mar
   .preferences-card { padding: 20px 17px 16px; }
   .section-heading { align-items: start; }
   .section-heading h2 { font-size: 19px; }
-  .scale-hint { padding-top: 27px; font-size: 0; }
-  .scale-hint > span { font-size: 9px; }
+  .scale-hint { max-width: 150px; padding-top: 27px; font-size: 8px; line-height: 1.4; text-align: right; white-space: normal; }
   .profiles-label { width: 100%; }
   .criteria-sliders { column-gap: 15px; }
   .criterion-slider-head { font-size: 9px; }
@@ -479,7 +478,7 @@ footer { margin-top: 75px; }
   .inspiration-grid { grid-template-columns: 1fr; gap: 9px; }
   .inspiration-card { height: 145px; }
   .inspiration-card-copy strong { font-size: 17px; }
-  .finder-layout { margin-top: 32px; }
+  .finder-layout { margin-top: 32px; grid-template-columns: 1fr; }
   .preferences-card { padding: 20px 17px 16px; }
   .method-card { padding: 20px 17px; }
   .results-section { padding-top: 47px; }

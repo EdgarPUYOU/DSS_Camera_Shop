@@ -26,10 +26,6 @@
     resolution: { price: 2, weight: 2, resolution: 5, battery: 3, video: 3, handling: 4 },
     budget: { price: 5, weight: 3, resolution: 3, battery: 3, video: 2, handling: 3 }
   };
-  const criterionPrompts = {
-    price: "attentionPrice", weight: "attentionWeight", resolution: "attentionResolution",
-    battery: "attentionBattery", video: "attentionVideo", handling: "attentionHandling"
-  };
   const tagMessages = {
     "Full Frame": "tagFullFrame", Photo: "tagPhoto", Beginner: "tagBeginner",
     Video: "tagVideo", Travel: "tagTravel", Versatile: "tagVersatile",
@@ -105,13 +101,40 @@
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3000);
   }
-  function formatNumber(value) {
-    return new Intl.NumberFormat(window.I18n.getLanguage() === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 1 }).format(Number(value) || 0);
+  function formatNumber(value, maximumFractionDigits = 1) {
+    return new Intl.NumberFormat(window.I18n.getLanguage() === "id" ? "id-ID" : "en-US", { maximumFractionDigits }).format(Number(value) || 0);
   }
-  function formatValue(criterion, value) {
-    const formatted = formatNumber(value);
+  function formatValue(criterion, value, maximumFractionDigits) {
+    const formatted = formatNumber(value, maximumFractionDigits);
     const unit = criterion.unit === "shots" ? t("unitShots") : criterion.unit;
     return criterion.unit === "$" ? "$" + formatted : formatted + (unit ? " " + unit : "");
+  }
+  function criterionBounds(criterion) {
+    const values = state.cameras
+      .map(camera => Number(camera.values[criterion.id]))
+      .filter(Number.isFinite);
+    if (!values.length) return { min: 1, max: 5, hasValues: false };
+    return { min: Math.min(...values), max: Math.max(...values), hasValues: true };
+  }
+  function criterionPrecision(criterion) {
+    return Math.min(4, Math.max(0, ...state.cameras.map(camera => {
+      const value = Number(camera.values[criterion.id]);
+      if (!Number.isFinite(value)) return 0;
+      const decimalPart = String(value).split(".")[1];
+      return decimalPart ? decimalPart.length : 0;
+    })));
+  }
+  function targetToRating(target, criterion, bounds) {
+    if (bounds.max === bounds.min) return Math.max(1, Math.min(5, Number(criterion.rating) || 3));
+    const position = (target - bounds.min) / (bounds.max - bounds.min);
+    const priority = criterion.direction === "min" ? 1 - position : position;
+    return Math.max(1, Math.min(5, 1 + priority * 4));
+  }
+  function ratingToTarget(rating, criterion, bounds) {
+    if (bounds.max === bounds.min) return bounds.min;
+    const priority = (Math.max(1, Math.min(5, Number(rating) || 3)) - 1) / 4;
+    const position = criterion.direction === "min" ? 1 - priority : priority;
+    return bounds.min + position * (bounds.max - bounds.min);
   }
   function criterionName(criterion) {
     return criterion.nameKey ? t(criterion.nameKey) : criterion.name;
@@ -254,18 +277,47 @@
     const weights = resultsData ? resultsData.weights : [];
     $("#criteria-sliders").innerHTML = state.criteria.map((criterion, index) => {
       const rating = Math.max(1, Math.min(5, Number(criterion.rating) || 3));
-      const promptKey = criterionPrompts[criterion.id] || "attentionGeneric";
-      const prompt = t(promptKey, { criterion: criterionName(criterion).toLowerCase() });
+      const bounds = criterionBounds(criterion);
+      const hasTargetRange = bounds.hasValues && bounds.max > bounds.min;
+      const rawTarget = hasTargetRange ? ratingToTarget(rating, criterion, bounds) : rating;
+      const prompt = t(criterion.direction === "min" ? "targetMinPrompt" : "targetMaxPrompt", {
+        criterion: criterionName(criterion).toLowerCase()
+      });
       const weightText = weights[index] == null ? "—" : Math.round(weights[index] * 100) + "%";
+      const range = bounds.max - bounds.min;
+      const decimals = criterionPrecision(criterion);
+      const step = decimals ? Math.pow(10, -decimals) : 1;
+      const target = hasTargetRange
+        ? Number(Math.min(bounds.max, bounds.min + Math.round((rawTarget - bounds.min) / step) * step).toFixed(decimals))
+        : rating;
+      const targetText = formatValue(criterion, target, decimals);
+      const fill = hasTargetRange ? ((target - bounds.min) / range) * 100 : ((rating - 1) / 4) * 100;
+      const min = hasTargetRange ? bounds.min : 1;
+      const max = hasTargetRange ? bounds.max : 5;
+      const value = hasTargetRange ? target : rating;
       return `<label class="criterion-slider" for="rating-${escapeHtml(criterion.id)}">
-        <span class="criterion-slider-head"><span>${escapeHtml(prompt)}<span class="criterion-slider-sub"> · ${escapeHtml(criterion.unit === "shots" ? t("unitShots") : criterion.unit || "")}</span></span><span class="criterion-value" id="rating-value-${escapeHtml(criterion.id)}">${rating}/5 <span class="weight-value">· ${weightText}</span></span></span>
-        <span class="slider-line"><span>1</span><input id="rating-${escapeHtml(criterion.id)}" data-criterion="${escapeHtml(criterion.id)}" type="range" min="1" max="5" step="1" value="${rating}" aria-label="${escapeHtml(t("ratingAria", { criterion: criterion.name }))}" style="--range-fill:${(rating - 1) * 25}%"><span>5</span></span>
+        <span class="criterion-slider-head"><span>${escapeHtml(prompt)}<span class="criterion-slider-sub" id="priority-value-${escapeHtml(criterion.id)}"> · ${escapeHtml(t("priorityLabel", { rating: rating.toFixed(1) }))}${hasTargetRange ? "" : " · " + escapeHtml(t("noTargetRange"))}</span></span><span class="criterion-value" id="rating-value-${escapeHtml(criterion.id)}">${escapeHtml(hasTargetRange ? targetText : rating.toFixed(1) + "/5")} <span class="weight-value">· ${weightText}</span></span></span>
+        <span class="slider-line"><span>${escapeHtml(hasTargetRange ? formatValue(criterion, bounds.min, decimals) : "1")}</span><input id="rating-${escapeHtml(criterion.id)}" data-criterion="${escapeHtml(criterion.id)}" type="range" min="${min}" max="${max}" step="${hasTargetRange ? step : 1}" value="${value}" aria-label="${escapeHtml(t(hasTargetRange ? "targetValueAria" : "ratingAria", { criterion: criterionName(criterion) }))}" style="--range-fill:${fill}%"><span>${escapeHtml(hasTargetRange ? formatValue(criterion, bounds.max, decimals) : "5")}</span></span>
       </label>`;
     }).join("");
     $("#criteria-sliders").querySelectorAll('input[type="range"]').forEach(input => input.addEventListener("input", () => {
       const criterion = state.criteria.find(item => item.id === input.dataset.criterion);
       if (!criterion) return;
-      criterion.rating = Number(input.value);
+      const bounds = criterionBounds(criterion);
+      const hasTargetRange = bounds.hasValues && bounds.max > bounds.min;
+      criterion.rating = hasTargetRange
+        ? targetToRating(Number(input.value), criterion, bounds)
+        : Number(input.value);
+      const index = state.criteria.indexOf(criterion);
+      const weightText = resultsData && resultsData.weights[index] != null
+        ? Math.round(resultsData.weights[index] * 100) + "%"
+        : "—";
+      const ratingValue = document.getElementById(`rating-value-${criterion.id}`);
+      const priorityValue = document.getElementById(`priority-value-${criterion.id}`);
+      const decimals = hasTargetRange ? criterionPrecision(criterion) : 1;
+      if (ratingValue) ratingValue.innerHTML = `${escapeHtml(hasTargetRange ? formatValue(criterion, input.value, decimals) : criterion.rating.toFixed(1) + "/5")} <span class="weight-value">· ${escapeHtml(weightText)}</span>`;
+      if (priorityValue) priorityValue.textContent = ` · ${t("priorityLabel", { rating: criterion.rating.toFixed(1) })}${hasTargetRange ? "" : " · " + t("noTargetRange")}`;
+      input.style.setProperty("--range-fill", `${hasTargetRange ? ((Number(input.value) - bounds.min) / (bounds.max - bounds.min)) * 100 : ((criterion.rating - 1) / 4) * 100}%`);
       document.querySelectorAll(".profile-chip").forEach(button => button.classList.remove("selected"));
       refreshCalculation();
     }));
